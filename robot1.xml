@@ -1,0 +1,93 @@
+<?xml version="1.0" ?>
+<mujoco>
+    <option gravity="0 0 -9.81"/>
+    
+    <worldbody>
+        <geom name="ground" type="plane" size="50 50 0.1" rgba="0.9 0.9 0.9 1"/>
+        
+        <!-- Main body - cuboid 15x15x5 cm -->
+        <body name="base" pos="0 0 0.025">
+            <joint name="free_joint" type="free"/>
+            <geom name="base_geom" type="box" size="0.075 0.075 0.025" rgba="0.8 0.2 0.2 1"/>
+            
+            <!-- Front-Right arm -->
+            <body name="front_right_arm1" pos="0.075 -0.075 0.025">
+                <joint name="fr_joint1" type="hinge" axis="0 0 1"/>
+                <geom name="fr_arm1_geom" type="capsule" size="0.01" fromto="0 0 0 0.03 0 0" rgba="0.2 0.8 0.2 1"/>
+                <body name="fr_arm2" pos="0.03 0 0">
+                    <joint name="fr_joint2" type="hinge" axis="0 0 1"/>
+                    <geom name="fr_arm2_geom" type="capsule" size="0.01" fromto="0 0 0 0.05 0 0" rgba="0.2 0.8 0.2 1"/>
+                    <body name="fr_arm3" pos="0.05 0 0">
+                        <joint name="fr_joint3" type="hinge" axis="0 0 1"/>
+                        <geom name="fr_arm3_geom" type="capsule" size="0.01" fromto="0 0 0 0.07 0 0" rgba="0.8 0.8 0.2 1"/>
+                    </body>
+                </body>
+            </body>
+            
+            <!-- Front-Left arm -->
+            <body name="front_left_arm1" pos="0.075 0.075 0.025">
+                <joint name="fl_joint1" type="hinge" axis="0 0 1"/>
+                <geom name="fl_arm1_geom" type="capsule" size="0.01" fromto="0 0 0 0.03 0 0" rgba="0.2 0.8 0.2 1"/>
+                <body name="fl_arm2" pos="0.03 0 0">
+                    <joint name="fl_joint2" type="hinge" axis="0 0 1"/>
+                    <geom name="fl_arm2_geom" type="capsule" size="0.01" fromto="0 0 0 0.05 0 0" rgba="0.2 0.8 0.2 1"/>
+                    <body name="fl_arm3" pos="0.05 0 0">
+                        <joint name="fl_joint3" type="hinge" axis="0 0 1"/>
+                        <geom name="fl_arm3_geom" type="capsule" size="0.01" fromto="0 0 0 0.07 0 0" rgba="0.8 0.8 0.2 1"/>
+                    </body>
+                </body>
+            </body>
+            
+            <!-- Back-Left arm -->
+            <body name="back_left_arm1" pos="-0.075 0.075 0.025">
+                <joint name="bl_joint1" type="hinge" axis="0 0 1"/>
+                <geom name="bl_arm1_geom" type="capsule" size="0.01" fromto="0 0 0 -0.03 0 0" rgba="0.2 0.8 0.2 1"/>
+                <body name="bl_arm2" pos="-0.03 0 0">
+                    <joint name="bl_joint2" type="hinge" axis="0 0 1"/>
+                    <geom name="bl_arm2_geom" type="capsule" size="0.01" fromto="0 0 0 -0.05 0 0" rgba="0.2 0.8 0.2 1"/>
+                    <body name="bl_arm3" pos="-0.05 0 0">
+                        <joint name="bl_joint3" type="hinge" axis="0 0 1"/>
+                        <geom name="bl_arm3_geom" type="capsule" size="0.01" fromto="0 0 0 -0.07 0 0" rgba="0.8 0.8 0.2 1"/>
+                    </body>
+                </body>
+            </body>
+            
+            <!-- Back-Right arm -->
+            <body name="back_right_arm1" pos="-0.075 -0.075 0.025">
+                <joint name="br_joint1" type="hinge" axis="0 0 1"/>
+                <geom name="br_arm1_geom" type="capsule" size="0.01" fromto="0 0 0 -0.03 0 0" rgba="0.2 0.8 0.2 1"/>
+                <body name="br_arm2" pos="-0.03 0 0">
+                    <joint name="br_joint2" type="hinge" axis="0 0 1"/>
+                    <geom name="br_arm2_geom" type="capsule" size="0.01" fromto="0 0 0 -0.05 0 0" rgba="0.2 0.8 0.2 1"/>
+                    <body name="br_arm3" pos="-0.05 0 0">
+                        <joint name="br_joint3" type="hinge" axis="0 0 1"/>
+                        <geom name="br_arm3_geom" type="capsule" size="0.01" fromto="0 0 0 -0.07 0 0" rgba="0.8 0.8 0.2 1"/>
+                    </body>
+                </body>
+            </body>
+        </body>
+    </worldbody>
+
+    <actuator>
+        <!-- Front-Right arm motors -->
+        <motor joint="fr_joint1" name="fr_motor1"/>
+        <motor joint="fr_joint2" name="fr_motor2"/>
+        <motor joint="fr_joint3" name="fr_motor3"/>
+        
+        <!-- Front-Left arm motors -->
+        <motor joint="fl_joint1" name="fl_motor1"/>
+        <motor joint="fl_joint2" name="fl_motor2"/>
+        <motor joint="fl_joint3" name="fl_motor3"/>
+        
+        <!-- Back-Left arm motors -->
+        <motor joint="bl_joint1" name="bl_motor1"/>
+        <motor joint="bl_joint2" name="bl_motor2"/>
+        <motor joint="bl_joint3" name="bl_motor3"/>
+        
+        <!-- Back-Right arm motors -->
+        <motor joint="br_joint1" name="br_motor1"/>
+        <motor joint="br_joint2" name="br_motor2"/>
+        <motor joint="br_joint3" name="br_motor3"/>
+    </actuator>
+</mujoco>
+
