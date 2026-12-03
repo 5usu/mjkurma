@@ -3,6 +3,10 @@
 A small four-legged robot ("Kurma") modelled in [MuJoCo](https://mujoco.org/), plus a
 script that tries to train it with PPO from [Stable-Baselines3](https://stable-baselines3.readthedocs.io/).
 
+![The Kurma robot from robot1.xml, rendered offscreen with MuJoCo in its default pose: a red box body with four three-segment legs lying flat. Grey spheres at the body's bottom corners are the foot-contact sensor sites.](assets/kurma.png)
+
+*`robot1.xml` in its default pose, rendered offscreen with MuJoCo. The grey spheres are the `*_foot` sensor sites.*
+
 > **Status:** early prototype (January 2025). As committed, the training setup
 > **cannot learn to walk**: the motors receive zero torque and every episode ends
 > after one step. See [Known issues](#known-issues) before running anything.
