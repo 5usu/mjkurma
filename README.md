@@ -1,182 +1,219 @@
 # mjkurma
 
-A small four-legged robot ("Kurma") modelled in [MuJoCo](https://mujoco.org/), plus a
-script that tries to train it with PPO from [Stable-Baselines3](https://stable-baselines3.readthedocs.io/).
+A small four-legged robot ("Kurma") modelled in [MuJoCo](https://mujoco.org/), trained to walk forward with PPO from
+[Stable-Baselines3](https://stable-baselines3.readthedocs.io/) on a [Gymnasium](https://gymnasium.farama.org/) environment.
 
-![The Kurma robot from robot1.xml, rendered offscreen with MuJoCo in its default pose: a red box body with four three-segment legs lying flat. Grey spheres at the body's bottom corners are the foot-contact sensor sites.](assets/kurma.png)
+![Kurma, a red box-bodied four-legged robot, walking forward across a checkered floor in MuJoCo using a bounding gait learned with PPO.](assets/kurma_walk.gif)
 
-*`robot1.xml` in its default pose, rendered offscreen with MuJoCo. The grey spheres are the `*_foot` sensor sites.*
-
-> **Status:** early prototype (January 2025). As committed, the training setup
-> **cannot learn to walk**: the motors receive zero torque and every episode ends
-> after one step. See [Known issues](#known-issues) before running anything.
+*The included policy (`models/kurma_ppo.zip`) running for 6 s: 5.1 m at about 0.84 m/s. Rendered offscreen with `python train.py --gif`.*
 
 ## Repository contents
 
-| File | What it is |
+| Path | What it is |
 | --- | --- |
-| `robot1.xml` | MJCF model of the robot: body, four 3-link legs, 12 motors, sensors, ground plane |
-| `train.py` | Gym environment (`QuadrupedEnv`), PPO training, and a viewer demo of the trained policy |
-| `MUJOCO_LOG.TXT` | MuJoCo warning log from the original training runs (345 "simulation is unstable" warnings). It is listed in `.gitignore`, but it was committed anyway |
+| `robot1.xml` | MJCF model: body, four 3-joint legs, 12 position actuators, sensors, floor, standing-pose keyframe |
+| `train.py` | Gymnasium env (`QuadrupedEnv`), PPO training, viewer playback and GIF recording |
+| `models/kurma_ppo.zip`, `models/vecnormalize.pkl` | Trained policy and the observation-normalization stats it needs |
+| `assets/kurma_walk.gif` | The GIF above |
+| `requirements.txt` | Python dependencies |
+| `MUJOCO_LOG.TXT` | Instability warnings from the January 2025 version of the model. Kept for history; the current model does not produce them |
 
 ## The robot (`robot1.xml`)
 
 **Body (`base`)**
-- A box measuring 15 × 15 × 5 cm (half-sizes `0.075 0.075 0.025`).
-- It has a free joint, so it moves in all 6 degrees of freedom.
-- It starts at `z = 0.025`, which means it is resting flat on the ground.
-- Gravity is `-9.81` m/s². Masses come from MuJoCo's default density, giving a total mass of about 1.36 kg.
+- A 15 × 15 × 5 cm box with a free joint.
+- Total mass is about 1.39 kg (MuJoCo's default density).
+- An `imu` site at the centre carries the velocity and gyro sensors.
 
 **Legs**
-- One leg at each top corner of the body, named `fr`, `fl`, `bl` and `br`. "Front" is +x and "right" is −y.
-- Each leg is a chain of three capsules (radius 1 cm), named `*_arm1`, `*_arm2` and `*_arm3` in the XML:
+- One leg at each corner of the body: `fr`, `fl`, `bl` and `br`. "Front" is +x and "right" is −y.
+- Each leg has three links and three hinges:
 
-| Link | Length |
-| --- | --- |
-| `arm1` | 3 cm |
-| `arm2` | 5 cm |
-| `arm3` | 7 cm |
+  | Joint | Movement | Axis | Range (rad) | Link it drives |
+  | --- | --- | --- | --- | --- |
+  | `*_joint1` | hip abduction (side to side) | x | −0.6 … 0.6 | `arm1`: 3 cm, points sideways out of the body |
+  | `*_joint2` | hip pitch (forward/back) | y | −1.2 … 1.8 | `arm2`: 5 cm thigh, points down |
+  | `*_joint3` | knee pitch | y | −2.4 … −0.2 | `arm3`: 7 cm shin, ends in a 1.2 cm foot sphere |
 
-- The front legs point toward +x and the back legs toward −x. All of them lie flat, at the height of the body's top face.
-
-**Joints**
-- 12 hinge joints, `{fr,fl,bl,br}_joint{1,2,3}`, one at the base of each link.
-- **Every hinge rotates around the vertical axis (`axis="0 0 1"`).** The legs can only swing sideways in a horizontal plane; they cannot move up or down.
-- No joint has limits, damping, stiffness or armature set.
+- Every joint has damping 0.02 and armature 0.002.
+- Robot parts collide only with the floor, not with each other.
 
 **Actuators**
-- 12 `motor` (torque) actuators, `{fr,fl,bl,br}_motor{1,2,3}`, one per joint.
-- Gear is the default of 1. **No `ctrlrange` is set.**
+- 12 `position` actuators (`*_motor1..3`), one per joint, with `kp = 3` and `kv = 0.05`.
+- Torque is limited to ±1.5 N·m.
+- `ctrl` is a target joint angle, clamped to the joint's range.
 
-**Sensors (11 values in `sensordata`, in this order)**
+**Sensors (14 values)**
 
 | Sensor | Values |
 | --- | --- |
-| `base_orientation`: body orientation quaternion (`framequat`) | 4 |
-| `base_velocity`: body linear velocity (`framelinvel`) | 3 |
-| `fr_contact`, `fl_contact`, `bl_contact`, `br_contact`: `touch` sensors | 1 each |
+| `base_orientation`: body quaternion | 4 |
+| `base_velocity`: body-frame linear velocity | 3 |
+| `base_gyro`: body-frame angular velocity | 3 |
+| `fr_contact`, `fl_contact`, `bl_contact`, `br_contact`: `touch` sensors on sites at the feet | 1 each |
 
-The four `*_foot` sites the touch sensors read from are at the **bottom corners of the body box**, not at the ends of the legs.
+**Standing pose (keyframe `home`)**
+- Hips at 0.6 rad and knees at −1.2 rad.
+- The body settles at about 10.7 cm and holds that height with zero action.
+
+**Simulation settings:** 2 ms timestep with the `implicitfast` integrator.
 
 ## Training (`train.py`)
 
-### Environment: `QuadrupedEnv(gym.Env)`
+### Environment: `QuadrupedEnv`
 
-It uses the old `gym` API: `reset()` returns `obs`, and `step()` returns `(obs, reward, done, info)`.
+- **Control:** 50 Hz. Each `step()` runs 10 physics steps.
+- **Action:** 12 values in [-1, 1]. The joint target is `home_pose + 0.5 · action` radians, clipped to `ctrlrange`.
+- **Observation (51 values):**
 
-- **Model:** loads `robot1.xml` from the current working directory.
-- **Action:** a `Box(-1, 1, shape=(12,))`. Each action is clipped to [-1, 1], then mapped linearly into each actuator's `ctrlrange` and written to `data.ctrl`.
-- **Simulation step:** one `mj_step` per `env.step()`. There is no frame skip, and the timestep is MuJoCo's default of 0.002 s.
-- **Observation (48 values):**
-
-| Part | Size |
-| --- | --- |
-| `qpos` | 19: body position (3), body quaternion (4), 12 joint angles |
-| `qvel` | 18: body velocity (6), 12 joint velocities |
-| `sensordata` | 11 |
+  | Part | Size |
+  | --- | --- |
+  | Body height | 1 |
+  | Body quaternion | 4 |
+  | Body-frame linear velocity | 3 |
+  | Body-frame angular velocity | 3 |
+  | Joint angles minus the standing pose | 12 |
+  | 0.1 × joint velocities | 12 |
+  | Foot contacts (0/1) | 4 |
+  | Previous action | 12 |
 
 - **Reward per step:**
 
   | Term | Formula |
   | --- | --- |
-  | upright | `2·qw² − 1` (`qw` is the w part of the body quaternion) |
-  | height | `clip(2·(z − 0.05), 0, 1)` |
-  | stability | `−0.1 · ‖body angular velocity‖` |
-  | energy | `−0.01 · Σ ctrl²` |
-  | contact | `0.1 · Σ` of the four touch sensors |
+  | forward | `4.0 · vx` (vx is forward speed in m/s, from the x displacement over the step) |
+  | alive | `+0.2` |
+  | lateral | `−1.0 · abs(vy)` |
+  | yaw | `−0.05 · abs(yaw rate)` |
+  | tilt | `−0.5 · (1 − up_z)` (up_z is the vertical component of the body's up axis) |
+  | smooth | `−0.02 · Σ(action − previous action)²` |
+  | effort | `−0.005 · Σ action²` |
 
-- **Episode ends when:**
-  - the body height `z < 0.05`, or
-  - `|qw| < 0.7`, or
-  - the step counter reaches 1000. The counter goes up *after* the done check, so this cap is in effect 1001 steps.
-- **Reset:** `mj_resetData`, which restores the default pose with no randomization.
+- **Termination:** body height below 6 cm, `up_z < 0.6`, or a non-finite state.
+- **Truncation:** after 1000 steps (20 s).
+- **Reset:** standing pose plus uniform noise of ±0.05 on joint angles and on all velocities.
 
-### PPO settings
+### PPO
 
 | Setting | Value |
 | --- | --- |
-| Policy | `MlpPolicy` (SB3 default network sizes) |
-| `n_steps` | 2048 |
-| `batch_size` | 64 |
-| `gamma` | 0.99 |
-| `gae_lambda` | 0.95 |
-| `clip_range` | 0.2 |
-| `ent_coef` | 0.01 |
-| `learning_rate` | 3e-4 |
-| `total_timesteps` | 1,000,000 |
-| Envs | 1 (no vectorization) |
+| Envs | 8 (`DummyVecEnv`), wrapped in `VecNormalize` (observations and rewards) |
+| Policy | `MlpPolicy`, network `[128, 128]`, `log_std_init = -1` |
+| `n_steps` / `batch_size` / `n_epochs` | 1024 / 512 / 5 |
+| `gamma` / `gae_lambda` / `clip_range` | 0.99 / 0.95 / 0.2 |
+| `learning_rate` / `ent_coef` | 3e-4 / 0.0 |
+| Default `total_timesteps` | 3,000,000 (`--timesteps` to change) |
 
-`EvalCallback` evaluates every 5000 steps and keeps the best model. It is given the **same env instance** that is used for training.
+**Evaluation**
+- Every 25k steps, `EvalCallback` runs 3 deterministic episodes on a **separate** env that uses the training normalization stats without updating them.
+- Each new best model is saved to `models/best/` along with its `vecnormalize.pkl`.
 
-### What `train.py` writes
+**Outputs**
 
 | Output | Contents |
 | --- | --- |
-| `./ppo_quadruped_tensorboard/first_run_*` | TensorBoard logs |
-| `./best_model/best_model.zip` | Best model from evaluation |
-| `./logs/evaluations.npz` | Evaluation results |
-| `./quadruped_ppo.zip` | Final model |
-
-After training, the script opens a passive MuJoCo viewer and runs the policy for 1000 steps.
+| `models/kurma_ppo.zip`, `models/vecnormalize.pkl` | Final policy and stats |
+| `models/best/` | Best policy from evaluation |
+| `logs/evaluations.npz` | Evaluation results |
+| `ppo_quadruped_tensorboard/` | TensorBoard logs |
 
 ## Setup
 
-You need Python 3, a working OpenGL display for the viewer, and:
+Python 3.10 or newer. Tested with Python 3.12, MuJoCo 4.1.0, Gymnasium 1.4.0, Stable-Baselines3 2.9.2 and torch 2.15 (CPU) on Linux.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install mujoco "stable-baselines3<2" "gym<0.26" tensorboard
+pip install --index-url https://download.pytorch.org/whl/cpu torch   # optional: CPU-only torch, much smaller
+pip install -r requirements.txt
 ```
 
-The `<2` and `<0.26` pins follow from the API the code uses: old-style `gym`, with a 4-tuple `step` and a `reset()` that takes no arguments. Stable-Baselines3 2.x expects the Gymnasium API instead. This combination has not been re-tested. `gym` 0.21, which SB3 1.x depends on, is known to fail to install with recent `pip`/`setuptools`, so you may need to downgrade those inside the venv.
+A GPU is not needed: the networks are small and training is CPU-bound.
 
 ## Running
 
-Run from the repository root, because `robot1.xml` is loaded by relative path:
+Run these from the repository root. Paths are resolved relative to `train.py`.
+
+Train:
 
 ```bash
-python train.py
+python train.py --timesteps 300000
 ```
 
-To watch training curves:
+Watch the included policy in the MuJoCo viewer (needs a display):
+
+```bash
+python train.py --play --steps 1000
+```
+
+Record a GIF offscreen (uses EGL, no display needed):
+
+```bash
+python train.py --gif assets/kurma_walk.gif --steps 300
+```
+
+Use a different checkpoint:
+
+```bash
+python train.py --play --model models/best/best_model.zip
+```
+
+Watch training curves:
 
 ```bash
 tensorboard --logdir ppo_quadruped_tensorboard
 ```
 
-To look at the model by itself, without training:
+Look at the model by itself:
 
 ```bash
 python -m mujoco.viewer --mjcf=robot1.xml
 ```
 
-## Known issues
+## Results
 
-These come from reading the code and loading `robot1.xml` in MuJoCo 4.1.0. Nothing here has been fixed in the code yet.
+The included policy came from a single run of 311k environment steps with seed 0, about 6 minutes of compute on a 6-core laptop CPU at roughly 880 steps/s.
 
-1. **The motors never get any torque.**
-   - No actuator sets a `ctrlrange`, so `actuator_ctrlrange` is `[0, 0]`.
-   - `_apply_action` maps every action into that range, so `data.ctrl` is always 0. Whatever the policy outputs, the robot does not move.
-2. **Every episode ends after one step.**
-   - The body starts resting on the ground at `z ≈ 0.025`, but the episode ends when `z < 0.05`.
-   - For the same reason, the height reward is always 0.
-3. **The legs cannot hold the body up.**
-   - All 12 hinges rotate around the vertical axis, and the legs are attached flat at the body's top face (about 4 cm above the ground).
-   - The legs can only swing sideways and never reach the ground, so even with working torque the robot could not stand or step.
-4. **The "foot" contact sensors are on the body, not the feet.**
-   - They sit at the bottom corners of the box, so while the body lies on the ground they always read about 3.3 each.
-   - The contact bonus is therefore a constant of about +1.34 per step.
-5. **`mujoco.viewer` is never imported.**
-   - `import mujoco` does not load the `mujoco.viewer` submodule, so the demo after training fails with `AttributeError`.
-   - `render()` also calls `mujoco.viewer.MujocoViewer`, which does not exist in the official `mujoco` package. That class belongs to the separate `mujoco-python-viewer` package (`mujoco_viewer.MujocoViewer`).
-6. **Evaluation shares the training env.** `EvalCallback` resets and steps the same `QuadrupedEnv` object that PPO is collecting rollouts from, which corrupts the training env's state partway through rollouts.
-7. **The upright reward also penalizes turning.** It depends only on `qw`, which shrinks when the body turns around the vertical axis as well as when it tips over. Turning more than about 90° also triggers `|qw| < 0.7` and ends the episode.
-8. **The simulation can go unstable.**
-   - The joints have no damping or limits, and the leg links are very light.
-   - With ±1 N·m random torques, MuJoCo reports bad accelerations. `MUJOCO_LOG.TXT` contains 345 such warnings from the original runs.
-9. **Smaller issues:**
-   - Observations are float64, but the observation space declares float32.
-   - `make_vec_env` is imported but never used.
-   - `quadruped_ppo.zip` is not in `.gitignore`.
-   - An episode lasts at most about 2 s of simulated time.
+**Evaluation reward over the run**
+
+| Steps | Eval reward | What the robot does |
+| --- | --- | --- |
+| 50k–100k | about 200 | Stands still (collects only the alive bonus) |
+| 150k | 417 | Starts moving forward |
+| 200k | 1,984 | Walking |
+| 300k | 3,431 | Walking faster |
+
+**Deterministic rollouts of `models/kurma_ppo.zip` (3 seeds, 20 s each)**
+
+| Measure | Result |
+| --- | --- |
+| Falls | None |
+| Distance | 17.3–18.3 m forward, about 0.87–0.92 m/s |
+| Sideways drift | About 3 m to the left, roughly a 10° heading drift |
+| Body height | Averages 11.2 cm, lowest 9.6 cm |
+| Tilt | Lowest `up_z` 0.94: the body stays close to level |
+| Gait | Bounding at about 5.6 Hz. The rear feet are down about 40–44% of the time and the front feet about 23–32%. All four feet are off the ground for about 25% of the time |
+| Foot slip | Feet in contact slide at about 0.15–0.19 m/s on average |
+
+## Known limitations
+
+- **One short training run.** These results come from one seed and 311k steps. There was no hyperparameter search and no comparison across seeds.
+- **The gait is a fast bound, not a careful walk.** The reward only asks for forward speed, so the policy hops with a flight phase and some foot slip. For a calmer gait, add a target speed, foot-clearance or air-time terms, or a lower `action_scale`.
+- **It drifts sideways.** The reward penalizes sideways speed and yaw rate only weakly, and there is no heading or position target.
+- **Flat ground and ideal physics only.** There are no slopes, pushes, sensor noise, latency or actuator models, and no randomization of mass or friction. Do not expect the policy to transfer to hardware.
+- **No steering.** There is no command input: the robot only learns to go forward.
+- **The robot's physical parameters are guesses.** Masses come from default density, and the actuator gains and torque limits were picked to give a stable stance. None of them come from a real robot.
+- **`--play` needs a display.** It uses the passive MuJoCo viewer. `--gif` needs EGL (`MUJOCO_GL=egl` is set automatically).
+
+## History
+
+The January 2025 version of this repo couldn't learn anything:
+- The motors had no `ctrlrange`, so every command became zero torque.
+- Each episode ended after one step, because the body started below the termination height.
+- All the hinges turned around the vertical axis, so the legs couldn't reach the ground.
+- The "foot" sensors sat on the body.
+- `mujoco.viewer` was never imported.
+- Evaluation shared the training env.
+- It used the old `gym` API.
+
+All of these were fixed in the December 2026 rewrite. The robot keeps its body size, leg names and link lengths (3/5/7 cm), but now has real hip and knee joints and position control.

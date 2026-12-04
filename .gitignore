@@ -1,7 +1,9 @@
 /.venv
-/__pycache__
+__pycache__/
 /ppo_quadruped_tensorboard
-/logs 
+/logs
 /best_model
+/models/best
+/quadruped_ppo.zip
+/train_run.log
 /MUJOCO_LOG.TXT
-

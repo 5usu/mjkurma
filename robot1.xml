@@ -1,16 +1,60 @@
 <?xml version="1.0" ?>
-<mujoco>
-    <option gravity="0 0 -9.81"/>
-    
+<!--
+  Kurma: a small four-legged robot.
+
+  Body: 15 x 15 x 5 cm box. Four legs, one at each corner, three hinge joints per leg:
+    joint1  hip abduction  (axis x)   link arm1: 3 cm, points sideways out of the body
+    joint2  hip pitch      (axis y)   link arm2: 5 cm thigh, points down
+    joint3  knee pitch     (axis y)   link arm3: 7 cm shin, points down, ends in a foot
+  "Front" is +x, "right" is -y.  The "home" keyframe is the standing pose.
+-->
+<mujoco model="kurma">
+    <compiler angle="radian" autolimits="true"/>
+    <option gravity="0 0 -9.81" timestep="0.002" integrator="implicitfast"/>
+
+    <default>
+        <!-- Robot geoms collide with the floor only, not with each other. -->
+        <geom contype="1" conaffinity="0" friction="1.0 0.02 0.001"/>
+        <joint damping="0.02" armature="0.002"/>
+        <position kp="3" kv="0.05" forcerange="-1.5 1.5"/>
+        <default class="abduct">
+            <joint axis="1 0 0" range="-0.6 0.6"/>
+            <position ctrlrange="-0.6 0.6"/>
+        </default>
+        <default class="hip">
+            <joint axis="0 1 0" range="-1.2 1.8"/>
+            <position ctrlrange="-1.2 1.8"/>
+        </default>
+        <default class="knee">
+            <joint axis="0 1 0" range="-2.4 -0.2"/>
+            <position ctrlrange="-2.4 -0.2"/>
+        </default>
+        <default class="link">
+            <geom type="capsule" size="0.01" rgba="0.2 0.8 0.2 1"/>
+        </default>
+        <default class="shin">
+            <geom type="capsule" size="0.01" rgba="0.8 0.8 0.2 1"/>
+        </default>
+        <default class="foot">
+            <geom type="sphere" size="0.012" rgba="0.15 0.15 0.15 1" friction="1.2 0.02 0.001"/>
+            <site type="sphere" size="0.016" rgba="0.5 0.5 0.5 0.3"/>
+        </default>
+    </default>
+
+    <asset>
+        <texture name="grid" type="2d" builtin="checker" width="512" height="512"
+                 rgb1="0.82 0.84 0.86" rgb2="0.72 0.75 0.78"/>
+        <material name="grid" texture="grid" texrepeat="40 40" reflectance="0.05"/>
+    </asset>
+
     <!-- ========== Sensor Section ========== -->
     <sensor>
         <!-- Base orientation quaternion -->
         <framequat name="base_orientation" objtype="body" objname="base"/>
-        
-        <!-- Base linear velocity -->
-        <framelinvel name="base_velocity" objtype="body" objname="base"/>
-        
-        <!-- Foot contact sensors -->
+        <!-- Base linear and angular velocity, in the body frame -->
+        <velocimeter name="base_velocity" site="imu"/>
+        <gyro name="base_gyro" site="imu"/>
+        <!-- Foot contact sensors (sites sit on the feet) -->
         <touch name="fr_contact" site="fr_foot"/>
         <touch name="fl_contact" site="fl_foot"/>
         <touch name="bl_contact" site="bl_foot"/>
@@ -18,96 +62,109 @@
     </sensor>
 
     <worldbody>
-        <geom name="ground" type="plane" size="50 50 0.1" rgba="0.9 0.9 0.9 1"/>
-        
+        <light name="sun" pos="0 0 3" dir="0.2 0.3 -1" directional="true" diffuse="0.8 0.8 0.8"/>
+        <geom name="ground" type="plane" size="50 50 0.1" material="grid" contype="1" conaffinity="1"/>
+
         <!-- Main body - cuboid 15x15x5 cm -->
-        <body name="base" pos="0 0 0.025">
-            <!-- Foot contact sites -->
-            <site name="fr_foot" pos="0.075 -0.075 -0.025" size="0.01"/>
-            <site name="fl_foot" pos="0.075 0.075 -0.025" size="0.01"/>
-            <site name="bl_foot" pos="-0.075 0.075 -0.025" size="0.01"/>
-            <site name="br_foot" pos="-0.075 -0.075 -0.025" size="0.01"/>
-            
-            <joint name="free_joint" type="free"/>
+        <body name="base" pos="0 0 0.115">
+            <freejoint name="free_joint"/>
             <geom name="base_geom" type="box" size="0.075 0.075 0.025" rgba="0.8 0.2 0.2 1"/>
-            
-            <!-- Front-Right arm -->
-            <body name="front_right_arm1" pos="0.075 -0.075 0.025">
-                <joint name="fr_joint1" type="hinge" axis="0 0 1"/>
-                <geom name="fr_arm1_geom" type="capsule" size="0.01" fromto="0 0 0 0.03 0 0" rgba="0.2 0.8 0.2 1"/>
-                <body name="fr_arm2" pos="0.03 0 0">
-                    <joint name="fr_joint2" type="hinge" axis="0 0 1"/>
-                    <geom name="fr_arm2_geom" type="capsule" size="0.01" fromto="0 0 0 0.05 0 0" rgba="0.2 0.8 0.2 1"/>
-                    <body name="fr_arm3" pos="0.05 0 0">
-                        <joint name="fr_joint3" type="hinge" axis="0 0 1"/>
-                        <geom name="fr_arm3_geom" type="capsule" size="0.01" fromto="0 0 0 0.07 0 0" rgba="0.8 0.8 0.2 1"/>
+            <site name="imu" pos="0 0 0" size="0.005"/>
+
+            <!-- Front-Right leg -->
+            <body name="front_right_arm1" pos="0.075 -0.075 0">
+                <joint name="fr_joint1" class="abduct"/>
+                <geom name="fr_arm1_geom" class="link" fromto="0 0 0 0 -0.03 0"/>
+                <body name="fr_arm2" pos="0 -0.03 0">
+                    <joint name="fr_joint2" class="hip"/>
+                    <geom name="fr_arm2_geom" class="link" fromto="0 0 0 0 0 -0.05"/>
+                    <body name="fr_arm3" pos="0 0 -0.05">
+                        <joint name="fr_joint3" class="knee"/>
+                        <geom name="fr_arm3_geom" class="shin" fromto="0 0 0 0 0 -0.07"/>
+                        <geom name="fr_foot_geom" class="foot" pos="0 0 -0.07"/>
+                        <site name="fr_foot" class="foot" pos="0 0 -0.07"/>
                     </body>
                 </body>
             </body>
-            
-            <!-- Front-Left arm -->
-            <body name="front_left_arm1" pos="0.075 0.075 0.025">
-                <joint name="fl_joint1" type="hinge" axis="0 0 1"/>
-                <geom name="fl_arm1_geom" type="capsule" size="0.01" fromto="0 0 0 0.03 0 0" rgba="0.2 0.8 0.2 1"/>
-                <body name="fl_arm2" pos="0.03 0 0">
-                    <joint name="fl_joint2" type="hinge" axis="0 0 1"/>
-                    <geom name="fl_arm2_geom" type="capsule" size="0.01" fromto="0 0 0 0.05 0 0" rgba="0.2 0.8 0.2 1"/>
-                    <body name="fl_arm3" pos="0.05 0 0">
-                        <joint name="fl_joint3" type="hinge" axis="0 0 1"/>
-                        <geom name="fl_arm3_geom" type="capsule" size="0.01" fromto="0 0 0 0.07 0 0" rgba="0.8 0.8 0.2 1"/>
+
+            <!-- Front-Left leg -->
+            <body name="front_left_arm1" pos="0.075 0.075 0">
+                <joint name="fl_joint1" class="abduct"/>
+                <geom name="fl_arm1_geom" class="link" fromto="0 0 0 0 0.03 0"/>
+                <body name="fl_arm2" pos="0 0.03 0">
+                    <joint name="fl_joint2" class="hip"/>
+                    <geom name="fl_arm2_geom" class="link" fromto="0 0 0 0 0 -0.05"/>
+                    <body name="fl_arm3" pos="0 0 -0.05">
+                        <joint name="fl_joint3" class="knee"/>
+                        <geom name="fl_arm3_geom" class="shin" fromto="0 0 0 0 0 -0.07"/>
+                        <geom name="fl_foot_geom" class="foot" pos="0 0 -0.07"/>
+                        <site name="fl_foot" class="foot" pos="0 0 -0.07"/>
                     </body>
                 </body>
             </body>
-            
-            <!-- Back-Left arm -->
-            <body name="back_left_arm1" pos="-0.075 0.075 0.025">
-                <joint name="bl_joint1" type="hinge" axis="0 0 1"/>
-                <geom name="bl_arm1_geom" type="capsule" size="0.01" fromto="0 0 0 -0.03 0 0" rgba="0.2 0.8 0.2 1"/>
-                <body name="bl_arm2" pos="-0.03 0 0">
-                    <joint name="bl_joint2" type="hinge" axis="0 0 1"/>
-                    <geom name="bl_arm2_geom" type="capsule" size="0.01" fromto="0 0 0 -0.05 0 0" rgba="0.2 0.8 0.2 1"/>
-                    <body name="bl_arm3" pos="-0.05 0 0">
-                        <joint name="bl_joint3" type="hinge" axis="0 0 1"/>
-                        <geom name="bl_arm3_geom" type="capsule" size="0.01" fromto="0 0 0 -0.07 0 0" rgba="0.8 0.8 0.2 1"/>
+
+            <!-- Back-Left leg -->
+            <body name="back_left_arm1" pos="-0.075 0.075 0">
+                <joint name="bl_joint1" class="abduct"/>
+                <geom name="bl_arm1_geom" class="link" fromto="0 0 0 0 0.03 0"/>
+                <body name="bl_arm2" pos="0 0.03 0">
+                    <joint name="bl_joint2" class="hip"/>
+                    <geom name="bl_arm2_geom" class="link" fromto="0 0 0 0 0 -0.05"/>
+                    <body name="bl_arm3" pos="0 0 -0.05">
+                        <joint name="bl_joint3" class="knee"/>
+                        <geom name="bl_arm3_geom" class="shin" fromto="0 0 0 0 0 -0.07"/>
+                        <geom name="bl_foot_geom" class="foot" pos="0 0 -0.07"/>
+                        <site name="bl_foot" class="foot" pos="0 0 -0.07"/>
                     </body>
                 </body>
             </body>
-            
-            <!-- Back-Right arm -->
-            <body name="back_right_arm1" pos="-0.075 -0.075 0.025">
-                <joint name="br_joint1" type="hinge" axis="0 0 1"/>
-                <geom name="br_arm1_geom" type="capsule" size="0.01" fromto="0 0 0 -0.03 0 0" rgba="0.2 0.8 0.2 1"/>
-                <body name="br_arm2" pos="-0.03 0 0">
-                    <joint name="br_joint2" type="hinge" axis="0 0 1"/>
-                    <geom name="br_arm2_geom" type="capsule" size="0.01" fromto="0 0 0 -0.05 0 0" rgba="0.2 0.8 0.2 1"/>
-                    <body name="br_arm3" pos="-0.05 0 0">
-                        <joint name="br_joint3" type="hinge" axis="0 0 1"/>
-                        <geom name="br_arm3_geom" type="capsule" size="0.01" fromto="0 0 0 -0.07 0 0" rgba="0.8 0.8 0.2 1"/>
+
+            <!-- Back-Right leg -->
+            <body name="back_right_arm1" pos="-0.075 -0.075 0">
+                <joint name="br_joint1" class="abduct"/>
+                <geom name="br_arm1_geom" class="link" fromto="0 0 0 0 -0.03 0"/>
+                <body name="br_arm2" pos="0 -0.03 0">
+                    <joint name="br_joint2" class="hip"/>
+                    <geom name="br_arm2_geom" class="link" fromto="0 0 0 0 0 -0.05"/>
+                    <body name="br_arm3" pos="0 0 -0.05">
+                        <joint name="br_joint3" class="knee"/>
+                        <geom name="br_arm3_geom" class="shin" fromto="0 0 0 0 0 -0.07"/>
+                        <geom name="br_foot_geom" class="foot" pos="0 0 -0.07"/>
+                        <site name="br_foot" class="foot" pos="0 0 -0.07"/>
                     </body>
                 </body>
             </body>
         </body>
     </worldbody>
 
+    <!-- Position-controlled joints: ctrl is a target angle in radians, clamped to ctrlrange. -->
     <actuator>
-        <!-- Front-Right arm motors -->
-        <motor joint="fr_joint1" name="fr_motor1"/>
-        <motor joint="fr_joint2" name="fr_motor2"/>
-        <motor joint="fr_joint3" name="fr_motor3"/>
-        
-        <!-- Front-Left arm motors -->
-        <motor joint="fl_joint1" name="fl_motor1"/>
-        <motor joint="fl_joint2" name="fl_motor2"/>
-        <motor joint="fl_joint3" name="fl_motor3"/>
-        
-        <!-- Back-Left arm motors -->
-        <motor joint="bl_joint1" name="bl_motor1"/>
-        <motor joint="bl_joint2" name="bl_motor2"/>
-        <motor joint="bl_joint3" name="bl_motor3"/>
-        
-        <!-- Back-Right arm motors -->
-        <motor joint="br_joint1" name="br_motor1"/>
-        <motor joint="br_joint2" name="br_motor2"/>
-        <motor joint="br_joint3" name="br_motor3"/>
+        <!-- Front-Right leg motors -->
+        <position name="fr_motor1" joint="fr_joint1" class="abduct"/>
+        <position name="fr_motor2" joint="fr_joint2" class="hip"/>
+        <position name="fr_motor3" joint="fr_joint3" class="knee"/>
+
+        <!-- Front-Left leg motors -->
+        <position name="fl_motor1" joint="fl_joint1" class="abduct"/>
+        <position name="fl_motor2" joint="fl_joint2" class="hip"/>
+        <position name="fl_motor3" joint="fl_joint3" class="knee"/>
+
+        <!-- Back-Left leg motors -->
+        <position name="bl_motor1" joint="bl_joint1" class="abduct"/>
+        <position name="bl_motor2" joint="bl_joint2" class="hip"/>
+        <position name="bl_motor3" joint="bl_joint3" class="knee"/>
+
+        <!-- Back-Right leg motors -->
+        <position name="br_motor1" joint="br_joint1" class="abduct"/>
+        <position name="br_motor2" joint="br_joint2" class="hip"/>
+        <position name="br_motor3" joint="br_joint3" class="knee"/>
     </actuator>
+
+    <keyframe>
+        <!-- Standing pose: hips pitched 0.6 rad, knees bent -1.2 rad. -->
+        <key name="home"
+             qpos="0 0 0.115 1 0 0 0
+                   0 0.6 -1.2  0 0.6 -1.2  0 0.6 -1.2  0 0.6 -1.2"
+             ctrl="0 0.6 -1.2  0 0.6 -1.2  0 0.6 -1.2  0 0.6 -1.2"/>
+    </keyframe>
 </mujoco>
